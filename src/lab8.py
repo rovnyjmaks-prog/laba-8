@@ -1,115 +1,128 @@
-import psycopg2
 import os
+import psycopg2
 
-# --- DANGER ZONE ---
-# PASSWORD stored in plain text. This is not secure.
-# In a real-world application, use environment variables
-# or a secret management service.
-# For this lab, you can set an environment variable:
-# export DB_PASSWORD='your_password'
-# --- /DANGER ZONE ---
+# Налаштування підключення до PostgreSQL (можна задати через змінні середовища)
+DB_NAME = os.getenv("DB_NAME", "hospital")
+DB_USER = os.getenv("DB_USER", "postgres")
+DB_PASS = os.getenv("DB_PASSWORD", "?Strovniy11")
+DB_HOST = os.getenv("DB_HOST", "localhost")
+DB_PORT = os.getenv("DB_PORT", "5432")
 
-# --- STUDENT TODO: ---
-# 1. Replace 'your_database' with the name of your database
-# 2. Replace 'your_user' with your database username (often 'postgres')
-# 3. Replace 'your_password' with your database password
-# 4. Replace 'your_host' with your database host (usually 'localhost')
-# 5. Replace 'your_port' with your database port (usually '5432' for PostgreSQL)
-
-DB_NAME = "your_database"
-DB_USER = "postgres"
-DB_PASS = os.getenv("DB_PASSWORD", "your_password") # Fallback to insecure default
-DB_HOST = "localhost"
-DB_PORT = "5432"
 
 def main():
     """
-    Main function to connect to the database and perform operations.
-    Students should modify this function to complete their lab assignments.
+    Підключення до бази даних «Лікарня» та виконання базових CRUD-операцій
+    над таблицею «Пацієнти» (Варіант 9).
     """
-    conn = None  # Initialize conn to None
+    conn = None
+    cur = None
     try:
-        # Establish the connection
+        # 1–2. Встановлення з'єднання з базою даних
         conn = psycopg2.connect(
             database=DB_NAME,
             user=DB_USER,
             password=DB_PASS,
             host=DB_HOST,
-            port=DB_PORT
+            port=DB_PORT,
         )
-        print("Database connected successfully")
+        print("Успішне підключення до бази даних.")
         cur = conn.cursor()
 
-        # --- STUDENT TODO: Task 3 - Create Table ---
-        # Write your SQL query to create a table.
-        # Example for 'students' table:
-        # create_table_query = """
-        # CREATE TABLE IF NOT EXISTS students (
-        #     id SERIAL PRIMARY KEY,
-        #     name VARCHAR(100) NOT NULL,
-        #     age INTEGER,
-        #     admission_date DATE
-        # );
-        # """
-        # cur.execute(create_table_query)
-        # conn.commit()
-        # print("Table 'students' created successfully.")
+        # 3. Створення таблиці «Пацієнти» (id SERIAL PRIMARY KEY + поля за варіантом 9)
+        create_table_query = """
+        CREATE TABLE IF NOT EXISTS patients (
+            id SERIAL PRIMARY KEY,
+            first_name VARCHAR(100) NOT NULL,
+            last_name VARCHAR(100) NOT NULL,
+            birth_date DATE NOT NULL,
+            medical_card VARCHAR(50) UNIQUE NOT NULL
+        );
+        """
+        cur.execute(create_table_query)
+        conn.commit()
+        print("Таблиця 'patients' готова до роботи.")
 
-        # --- STUDENT TODO: Task 4 - Insert Data ---
-        # Write your SQL query to insert data.
-        # Use executemany for multiple inserts.
-        # Example for 'students' table:
-        # insert_query = "INSERT INTO students (name, age, admission_date) VALUES (%s, %s, %s);"
-        # student_data = [
-        #     ('John Doe', 20, '2023-09-01'),
-        #     ('Jane Smith', 22, '2022-09-01'),
-        #     ('Alice Johnson', 19, '2024-09-01'),
-        #     ('Bob Williams', 21, '2023-09-01'),
-        #     ('Anna Brown', 20, '2022-09-01')
-        # ]
-        # cur.executemany(insert_query, student_data)
-        # conn.commit()
-        # print(f"{cur.rowcount} records inserted successfully.")
+        # 4. Вставка щонайменше 5 рядків даних (ON CONFLICT DO NOTHING для безпечного повторного запуску)
+        insert_query = """
+        INSERT INTO patients (first_name, last_name, birth_date, medical_card)
+        VALUES (%s, %s, %s, %s)
+        ON CONFLICT (medical_card) DO NOTHING;
+        """
+        patients_data = [
+            ("Олена", "Коваленко", "1995-04-12", "MC-1001"),
+            ("Андрій", "Мельник", "1988-11-23", "MC-1002"),
+            ("Ірина", "Шевченко", "2001-07-05", "MC-1003"),
+            ("Олег", "Бондаренко", "1979-02-18", "MC-1004"),
+            ("Марія", "Ткаченко", "1992-09-30", "MC-1005"),
+            ("Артем", "Кравченко", "1999-01-15", "MC-1006"),
+        ]
+        cur.executemany(insert_query, patients_data)
+        conn.commit()
+        print(f"Додано нових записів: {cur.rowcount}.")
 
-        # --- STUDENT TODO: Task 5 - Update Data ---
-        # Write your SQL query to update data.
-        # Example for 'students' table:
-        # update_query = "UPDATE students SET age = 21 WHERE name = 'John Doe';"
-        # cur.execute(update_query)
-        # conn.commit()
-        # print(f"{cur.rowcount} record(s) updated successfully.")
+        # 5. Оновлення даних за умовою (наприклад, оновлення медичної картки та дати народження конкретного пацієнта)
+        update_query = """
+        UPDATE patients
+        SET medical_card = %s
+        WHERE first_name = %s AND last_name = %s;
+        """
+        cur.execute(update_query, ("MC-1001-UPD", "Олена", "Коваленко"))
+        conn.commit()
+        print(f"Оновлено записів: {cur.rowcount}.")
 
-        # --- STUDENT TODO: Task 6 - Delete Data ---
-        # Write your SQL query to delete data.
-        # Example for 'students' table:
-        # delete_query = "DELETE FROM students WHERE name = 'Jane Smith';"
-        # cur.execute(delete_query)
-        # conn.commit()
-        # print(f"{cur.rowcount} record(s) deleted successfully.")
+        # 6. Видалення рядка за умовою (наприклад, видалення пацієнта за номером медичної картки)
+        delete_query = """
+        DELETE FROM patients
+        WHERE medical_card = %s;
+        """
+        cur.execute(delete_query, ("MC-1004",))
+        conn.commit()
+        print(f"Видалено записів: {cur.rowcount}.")
 
-        # --- STUDENT TODO: Task 7 - Select Data ---
-        # Write your SQL query to select data.
-        # Fetch and print the results.
-        # Example for 'students' table:
-        # select_query = "SELECT * FROM students ORDER BY age DESC;"
-        # cur.execute(select_query)
-        # records = cur.fetchall()
-        # print("\n--- Student Records ---")
-        # for record in records:
-        #     print(f"ID: {record[0]}, Name: {record[1]}, Age: {record[2]}, Admission Date: {record[3]}")
-        # print("-----------------------\n")
+        # 7. Вибірка даних: усі записи, фільтрація за умовою та сортування
+        print("\n--- Усі пацієнти (сортування за прізвищем) ---")
+        cur.execute("SELECT id, first_name, last_name, birth_date, medical_card FROM patients ORDER BY last_name ASC;")
+        for row in cur.fetchall():
+            print(f"ID: {row[0]} | {row[1]} {row[2]} | Народж.: {row[3]} | Картка: {row[4]}")
 
-        # Remember to close the cursor
-        cur.close()
+        print("\n--- Пацієнти, народжені після 1990-01-01 (сортування за датою народження) ---")
+        cur.execute(
+            """
+            SELECT id, first_name, last_name, birth_date, medical_card
+            FROM patients
+            WHERE birth_date > %s
+            ORDER BY birth_date ASC;
+            """,
+            ("1990-01-01",),
+        )
+        for row in cur.fetchall():
+            print(f"ID: {row[0]} | {row[1]} {row[2]} | Народж.: {row[3]} | Картка: {row[4]}")
+
+        print("\n--- Пацієнти, ім'я яких починається на 'А' (сортування за ім'ям) ---")
+        cur.execute(
+            """
+            SELECT id, first_name, last_name, birth_date, medical_card
+            FROM patients
+            WHERE first_name ILIKE %s
+            ORDER BY first_name ASC, last_name ASC;
+            """,
+            ("А%",),
+        )
+        for row in cur.fetchall():
+            print(f"ID: {row[0]} | {row[1]} {row[2]} | Народж.: {row[3]} | Картка: {row[4]}")
 
     except (Exception, psycopg2.DatabaseError) as error:
-        print(f"Error while connecting to PostgreSQL: {error}")
+        if conn is not None:
+            conn.rollback()
+        print(f"Помилка під час роботи з PostgreSQL: {error}")
 
     finally:
-        # Ensure the connection is closed
+        if cur is not None:
+            cur.close()
         if conn is not None:
             conn.close()
-            print("Database connection closed.")
+            print("\nЗ'єднання з базою даних закрито.")
+
 
 if __name__ == "__main__":
     main()
